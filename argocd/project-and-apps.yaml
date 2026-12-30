@@ -1,0 +1,148 @@
+# Argo CD's built-in project, emptied: nothing can be deployed through it.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: default
+  namespace: argocd
+spec:
+  sourceRepos: []
+  destinations: []
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: shop
+  namespace: argocd
+spec:
+  description: Brightwave demo shop services and agents only (six deployments in shop-live).
+  sourceRepos:
+    - https://github.com/orblane-demo/shop-deploy.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: shop-live
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: apps
+      kind: Deployment
+    - group: ""
+      kind: Service
+    # Argo CD shows only the kinds named here; these two are the children in the resource tree.
+    # The controller's role cannot create them.
+    - group: apps
+      kind: ReplicaSet
+    - group: ""
+      kind: Pod
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: storefront
+  namespace: argocd
+spec:
+  project: shop
+  source:
+    repoURL: https://github.com/orblane-demo/shop-deploy.git
+    targetRevision: main
+    path: apps/storefront
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: shop-live
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: checkout-api
+  namespace: argocd
+spec:
+  project: shop
+  source:
+    repoURL: https://github.com/orblane-demo/shop-deploy.git
+    targetRevision: main
+    path: apps/checkout-api
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: shop-live
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: notifications-api
+  namespace: argocd
+spec:
+  project: shop
+  source:
+    repoURL: https://github.com/orblane-demo/shop-deploy.git
+    targetRevision: main
+    path: apps/notifications-api
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: shop-live
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: order-support
+  namespace: argocd
+spec:
+  project: shop
+  source:
+    repoURL: https://github.com/orblane-demo/shop-deploy.git
+    targetRevision: main
+    path: apps/order-support
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: shop-live
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: returns-policy
+  namespace: argocd
+spec:
+  project: shop
+  source:
+    repoURL: https://github.com/orblane-demo/shop-deploy.git
+    targetRevision: main
+    path: apps/returns-policy
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: shop-live
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: orders-mcp
+  namespace: argocd
+spec:
+  project: shop
+  source:
+    repoURL: https://github.com/orblane-demo/shop-deploy.git
+    targetRevision: main
+    path: apps/orders-mcp
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: shop-live
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

@@ -1,0 +1,141 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: monitoring
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+    rule_files:
+      - /etc/prometheus/rules.yaml
+    scrape_configs:
+      - job_name: brightwave-shop
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names:
+                - shop-live
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+            action: keep
+            regex: "true"
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+            action: replace
+            target_label: __metrics_path__
+            regex: (.+)
+          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+            action: replace
+            regex: ([^:]+)(?::\d+)?;(\d+)
+            replacement: $1:$2
+            target_label: __address__
+          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+            action: replace
+            target_label: service
+          - action: labeldrop
+            regex: "__meta_kubernetes_.*"
+  rules.yaml: |
+    groups:
+      - name: brightwave-shop
+        interval: 15s
+        rules:
+          - record: shop:http_requests:rate5m
+            expr: sum by (service, route, status_class) (rate(shop_http_requests_total[5m]))
+          - record: shop:http_errors:rate5m
+            expr: sum by (service, route) (rate(shop_http_requests_total{status_class=~"4xx|5xx"}[5m]))
+          - record: shop:http_error_ratio:5m
+            expr: (sum by (service) (rate(shop_http_requests_total{status_class=~"4xx|5xx",route!="/canary"}[5m])) or 0 * sum by (service) (rate(shop_http_requests_total{route!="/canary"}[5m]))) / clamp_min(sum by (service) (rate(shop_http_requests_total{route!="/canary"}[5m])), 1e-9)
+          - record: shop:http_request_duration_seconds:p95_5m
+            expr: histogram_quantile(0.95, sum by (service, le) (rate(shop_http_request_duration_seconds_bucket[5m])))
+          - record: shop:canary_5xx:rate5m
+            expr: sum(rate(shop_http_requests_total{service="notifications-api",route="/canary",status_class="5xx"}[5m]))
+          - record: shop:canary_degraded:max
+            expr: max(shop_canary_degraded{service="notifications-api"})
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: prometheus
+    app.kubernetes.io/part-of: brightwave-monitoring
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: prometheus
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: prometheus
+        app.kubernetes.io/part-of: brightwave-monitoring
+    spec:
+      serviceAccountName: prometheus
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+          args:
+            - "--config.file=/etc/prometheus/prometheus.yml"
+            - "--storage.tsdb.path=/prometheus"
+            - "--storage.tsdb.retention.time=7d"
+            - "--query.timeout=5s"
+            - "--query.max-concurrency=4"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 9090
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: 9090
+          livenessProbe:
+            httpGet:
+              path: /-/healthy
+              port: 9090
+          volumeMounts:
+            - name: config
+              mountPath: /etc/prometheus
+              readOnly: true
+            - name: data
+              mountPath: /prometheus
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 250m
+              memory: 512Mi
+      volumes:
+        - name: config
+          configMap:
+            name: prometheus-config
+        - name: data
+          emptyDir:
+            sizeLimit: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: monitoring
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: prometheus
+  ports:
+    - name: http
+      port: 9090
+      targetPort: 9090

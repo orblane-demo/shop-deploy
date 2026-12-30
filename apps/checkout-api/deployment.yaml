@@ -1,0 +1,78 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout-api
+  namespace: shop-live
+  labels:
+    app.kubernetes.io/name: checkout-api
+    app.kubernetes.io/part-of: brightwave-shop
+    orblane.dev/service: checkout-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: checkout-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: checkout-api
+        app.kubernetes.io/part-of: brightwave-shop
+        orblane.dev/service: checkout-api
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9081"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: checkout-api
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: checkout-api
+          image: ghcr.io/orblane-demo/checkout-api@sha256:71220df73983b1b871d499ea9580c2f59a97a0d1d41c3706b967676dba2310f4 # commit f5efdfdf280a34bab927910ea520fe81a7e4b34f
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8081
+            - name: metrics
+              containerPort: 9081
+          env:
+            - name: NOTIFICATIONS_API_URL
+              value: "http://notifications-api.shop-live.svc.cluster.local:8082"
+            - name: METRICS_PORT
+              value: "9081"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8081
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8081
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout-api
+  namespace: shop-live
+spec:
+  selector:
+    app.kubernetes.io/name: checkout-api
+  ports:
+    - name: http
+      port: 8081
+      targetPort: 8081

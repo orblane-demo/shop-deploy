@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notifications-api
+  namespace: shop-live
+  labels:
+    app.kubernetes.io/name: notifications-api
+    app.kubernetes.io/part-of: brightwave-shop
+    orblane.dev/service: notifications-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: notifications-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: notifications-api
+        app.kubernetes.io/part-of: brightwave-shop
+        orblane.dev/service: notifications-api
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9082"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: notifications-api
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: notifications-api
+          image: ghcr.io/orblane-demo/notifications-api@sha256:55dd74b0df1c17ed1e3f10e8292d898697b4615de68b79d9deba4ab542c0437d # commit 3bedcdecccb77ec2abbee0d15a68efedef743b5f
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8082
+            - name: metrics
+              containerPort: 9082
+          env:
+            - name: METRICS_PORT
+              value: "9082"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8082
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8082
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notifications-api
+  namespace: shop-live
+spec:
+  selector:
+    app.kubernetes.io/name: notifications-api
+  ports:
+    - name: http
+      port: 8082
+      targetPort: 8082

@@ -1,0 +1,45 @@
+# Allowlist-only, read-only Traefik ingress for the dedicated Argo CD instance.
+# Rejects all write methods, ?refresh= queries, log/exec/terminal endpoints, and gRPC transports.
+# Replace Host and TLS Secret via the private installation overlay when deploying.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: argocd-public-ratelimit
+  namespace: argocd
+spec:
+  rateLimit:
+    average: 20
+    burst: 80
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: argocd-public-readonly
+  namespace: argocd
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`argocd.demo.example`) && Method(`GET`) && (Path(`/`) || Path(`/favicon.ico`) || Path(`/manifest.json`) || PathPrefix(`/assets/`) || Path(`/extensions.js`) || PathRegexp(`^/[A-Za-z0-9_~-]+\.[0-9a-f]{20}(\.chunk)?\.(js|css|woff2?|svg|png)$`) || PathRegexp(`^/applications(/(storefront|checkout-api|notifications-api|order-support|returns-policy|orders-mcp))?$`))
+      kind: Rule
+      middlewares:
+        - name: argocd-public-ratelimit
+      services:
+        - name: argocd-server
+          port: 8080
+    - match: Host(`argocd.demo.example`) && Method(`GET`) && (Path(`/api/v1/settings`) || Path(`/api/version`) || Path(`/api/v1/session/userinfo`) || Path(`/api/v1/clusters`))
+      kind: Rule
+      middlewares:
+        - name: argocd-public-ratelimit
+      services:
+        - name: argocd-server
+          port: 8080
+    - match: Host(`argocd.demo.example`) && Method(`GET`) && !QueryRegexp(`refresh`, `.*`) && (Path(`/api/v1/applications`) || PathRegexp(`^/api/v1/applications/(storefront|checkout-api|notifications-api|order-support|returns-policy|orders-mcp)(/(resource-tree|events|managed-resources|syncwindows))?$`))
+      kind: Rule
+      middlewares:
+        - name: argocd-public-ratelimit
+      services:
+        - name: argocd-server
+          port: 8080
+  tls:
+    secretName: argocd-public-tls

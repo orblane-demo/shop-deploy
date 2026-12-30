@@ -1,0 +1,16 @@
+# The cluster Argo CD runs in, limited to shop-live: without it the controller lists the whole
+# cluster, which its roles refuse. It holds no credential; the pods use their own ServiceAccounts.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: in-cluster
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: cluster
+type: Opaque
+stringData:
+  name: in-cluster
+  server: https://kubernetes.default.svc
+  namespaces: shop-live
+  clusterResources: "false"
+  config: '{"tlsClientConfig":{"insecure":false}}'

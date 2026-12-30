@@ -1,0 +1,17 @@
+# Public environment metadata without cluster-specific identifiers.
+# The installer writes the real kubernetes.namespace identifier (<kube-system-uid>/shop-live)
+# into a private overlay outside this public repository.
+apiVersion: orblane.dev/v1
+kind: environment
+id: environment:shop-live
+name: Brightwave Shop
+owner: group:platform
+attributes:
+  stage: prod
+---
+apiVersion: orblane.dev/v1
+kind: repository
+attributes:
+  environments:
+    production:
+      path: apps

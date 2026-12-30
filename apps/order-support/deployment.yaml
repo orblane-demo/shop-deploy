@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-support
+  namespace: shop-live
+  labels:
+    app.kubernetes.io/name: order-support
+    app.kubernetes.io/part-of: brightwave-shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: order-support
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: order-support
+        app.kubernetes.io/part-of: brightwave-shop
+      annotations:
+        orblane.dev/agent: agent:order-support
+        orblane.dev/repository: github.com/orblane-demo/shop-agents
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9092"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: order-support
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: order-support
+          image: ghcr.io/orblane-demo/order-support@sha256:86fab6de92146393d9167cbbbccd4dc7c69f3e420524e82cccb074b6dff19580 # commit 910c631213ace92e62951fa4b8984d5673e6292c
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8092
+            - name: metrics
+              containerPort: 9092
+          env:
+            - name: ORDERS_MCP_URL
+              value: "http://orders-mcp.shop-live.svc.cluster.local:8090/mcp"
+            - name: RETURNS_POLICY_URL
+              value: "http://returns-policy.shop-live.svc.cluster.local:8091"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "http://otel-collector.monitoring.svc.cluster.local:4318"
+            - name: MODEL_MODE
+              value: "recorded"
+            - name: DAILY_MODEL_CALL_LIMIT
+              value: "6"
+            - name: ANTHROPIC_API_KEY_FILE
+              value: "/run/secrets/model/anthropic-api-key"
+          volumeMounts:
+            - name: model-key
+              mountPath: /run/secrets/model
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8092
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8092
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+      volumes:
+        - name: model-key
+          secret:
+            secretName: shop-agents-model-key
+            optional: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-support
+  namespace: shop-live
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: order-support
+  ports:
+    - name: http
+      port: 8092
+      targetPort: 8092

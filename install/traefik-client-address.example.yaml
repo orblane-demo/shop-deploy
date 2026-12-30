@@ -1,0 +1,12 @@
+# k3s's Traefik Service hides the visitor's address by default, so the rate limits in
+# monitoring/ingress.yaml and argocd/ingress.yaml would be one limit shared by every visitor.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    service:
+      spec:
+        externalTrafficPolicy: Local
